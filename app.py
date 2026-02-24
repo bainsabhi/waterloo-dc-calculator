@@ -280,7 +280,7 @@ def calculate_residential(inp: dict) -> dict:
         # Redevelopment credit (municipal)
         redev_credit_amount = 0.0
         if inp["redev_credit_units"] > 0 and inp["redev_muni_credit"] and exemption_applies(inp["redev_credit_applies_in"], inp["municipality"]):
-            total_units = singles_semi_lowrise + townhouse + apt_bach1 + apt_23 + apt_4p
+            total_units = singles_semi_lowrise + townhouse + apt_bach1 + apt_23 + apt_4p + lodging
             ctype = inp["redev_credit_type"]
             if ctype == "Singles/Semi" and mm_lowrise and mm_muni_reg:
                 credit_units = min(inp["redev_credit_units"], 3, singles_semi_lowrise)
@@ -334,7 +334,12 @@ def calculate_residential(inp: dict) -> dict:
     regional_dc = max(0, base_regional - reg_adu - reg_aru - reg_redev)
 
     # ── EDUCATION DC ──────────────────────────────────────────────────────
-    total_chargeable = singles_semi_lowrise + townhouse + apt_bach1 + apt_23 + apt_4p
+    # Apply MM townhouse exemption: first 3 townhouse units exempt from Education DC
+    if mm_education and mm_townhouse:
+        edu_townhouse = max(0, townhouse - 3)
+    else:
+        edu_townhouse = townhouse
+    total_chargeable = singles_semi_lowrise + edu_townhouse + apt_bach1 + apt_23 + apt_4p
     base_edu = total_chargeable * EDUCATION_RES_RATE
 
     edu_adu = 0.0
@@ -529,21 +534,26 @@ if show_residential:
         apt_bach1 = st.number_input("Apartments — Bachelor & 1 BR", min_value=0, value=0, step=1)
     with r3b:
         apt_23 = st.number_input(
-            "Apartments — 2-3 BR" if municipality != "Cambridge" else "Apartments — 2+ BR",
+            "Apartments — 2-3 BR",
             min_value=0, value=0, step=1,
         )
     with r3c:
-        if municipality == "Waterloo":
+        if municipality in ("Waterloo", "Cambridge"):
             apt_4p = st.number_input("Apartments — 4+ BR", min_value=0, value=0, step=1,
-                                     help="Waterloo only: separate rate for 4+ bedroom apartments.")
+                                     help="Separate rate for 4+ bedroom apartments.")
         else:
             apt_4p = 0
     with r3d:
         lodging = st.number_input("Lodging bedrooms", min_value=0, value=0, step=1)
 
-    # Rental discount
-    rental_discount = st.toggle("Apply Rental Discount?", value=False,
-                                help="Purpose-built rental with 4+ units. Applies to municipal DC only.")
+    # Rental discount & affordable housing
+    res_opt1, res_opt2 = st.columns(2)
+    with res_opt1:
+        rental_discount = st.toggle("Apply Rental Discount?", value=False,
+                                    help="Purpose-built rental with 4+ units. Applies to municipal DC only.")
+    with res_opt2:
+        affordable_housing = st.toggle("Qualifying Affordable / Non-Profit?", value=False,
+                                       help="Full municipal DC exemption for qualifying affordable or non-profit housing.")
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # UI — NON-RESIDENTIAL INPUTS
@@ -551,15 +561,12 @@ if show_residential:
 
 if show_nonresidential:
     st.markdown('<div class="section-header">Non-Residential</div>', unsafe_allow_html=True)
-    nr1, nr2, nr3 = st.columns(3)
+    nr1, nr2 = st.columns(2)
     with nr1:
         gfa_sqft = st.number_input("Gross Floor Area (sq ft)", min_value=0, value=0, step=100)
     with nr2:
         industrial = st.toggle("Industrial Building?", value=False,
                                help="60% Regional non-residential DC discount for industrial buildings.")
-    with nr3:
-        affordable_housing = st.toggle("Qualifying Affordable / Non-Profit?", value=False,
-                                       help="Full municipal DC exemption for qualifying affordable or non-profit housing.")
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # UI — EXEMPTIONS & CREDITS (expandable)
@@ -657,7 +664,7 @@ if show_residential:
         "apt_4p": apt_4p,
         "lodging": lodging,
         "rental_discount": rental_discount,
-        "affordable_housing": affordable_housing if show_nonresidential else False,
+        "affordable_housing": affordable_housing,
         "adu_exempt_units": adu_exempt_units,
         "adu_exempt_type": adu_exempt_type,
         "adu_exemption_applies_in": adu_applies_in,
@@ -711,7 +718,7 @@ st.markdown('<div class="section-header">Estimated Development Charges</div>', u
 
 # Status badge
 if show_residential:
-    if affordable_housing if show_nonresidential else False:
+    if affordable_housing:
         badge = '<span class="status-badge red">Full Municipal Exemption (Affordable/Non-Profit)</span>'
     elif mm_lowrise or mm_townhouse:
         badge = '<span class="status-badge blue">Missing Middle Rule Active</span>'
